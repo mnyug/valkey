@@ -91,7 +91,9 @@ public:
 
     if (list == nullptr) { return false; }
 
-    if (side != "BEFORE" && side != "AFTER") { return false; }
+    std::string upper_side = side;
+    for (char& c : upper_side) { c = std::toupper(static_cast<unsigned char>(c)); }
+    if (upper_side != "BEFORE" && upper_side != "AFTER") { return false; }
 
     auto it = list->begin();
 
@@ -99,7 +101,7 @@ public:
 
     if (it == list->end()) { return false; }
 
-    if (side == "AFTER") { ++it; }
+    if (upper_side == "AFTER") { ++it; }
 
     list->insert(it, value);
     return true;
@@ -183,6 +185,9 @@ private:
         list->pop_back();
       }
     }
+
+    if (list->empty()) { storage_.db.erase(key); }
+
     return buf;
   }
 

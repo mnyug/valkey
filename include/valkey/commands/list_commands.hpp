@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include "valkey/commands/icommand.hpp"
+#include "valkey/core/parse.hpp"
 #include "valkey/database/interfaces.hpp"
 
 
@@ -79,9 +80,13 @@ public:
   RPopCommand(IListDatabase& db) : ListCommand(db, 1) {}
 private:
   Result ExecuteImpl(const Command& command) override {
-    std::string key = command.args[0];
-    size_t cnt = command.args.size() >= 2 ? std::stoull(command.args[1]) : 1;
-    return Result(false, db_.RPop(key, cnt));
+    size_t cnt = 1;
+    if (command.args.size() >= 2) {
+      auto n = ParseUInt(command.args[1]);
+      if (!n) { return Result(true, "(error) value is not an integer or out of range"); }
+      cnt = static_cast<size_t>(*n);
+    }
+    return Result(false, db_.RPop(command.args[0], cnt));
   }
 };
 
@@ -91,9 +96,13 @@ public:
   LPopCommand(IListDatabase& db) : ListCommand(db, 1) {}
 private:
   Result ExecuteImpl(const Command& command) override {
-    std::string key = command.args[0];
-    size_t cnt = command.args.size() >= 2 ? std::stoull(command.args[1]) : 1;
-    return Result(false, db_.LPop(key, cnt));
+    size_t cnt = 1;
+    if (command.args.size() >= 2) {
+      auto n = ParseUInt(command.args[1]);
+      if (!n) { return Result(true, "(error) value is not an integer or out of range"); }
+      cnt = static_cast<size_t>(*n);
+    }
+    return Result(false, db_.LPop(command.args[0], cnt));
   }
 };
 
@@ -114,12 +123,10 @@ public:
   LRangeCommand(IListDatabase& db) : ListCommand(db, 3) {}
 private:
   Result ExecuteImpl(const Command& command) override {
-    std::string key = command.args[0];
-
-    long long start = std::stoll(command.args[1]); // может бросить
-    long long stop = std::stoll(command.args[2]);
-
-    return Result(false, db_.LRange(key, start, stop));
+    auto start = ParseInt(command.args[1]);
+    auto stop  = ParseInt(command.args[2]);
+    if (!start || !stop) { return Result(true, "(error) value is not an integer or out of range"); }
+    return Result(false, db_.LRange(command.args[0], *start, *stop));
   }
 };
 
@@ -129,11 +136,9 @@ public:
   LIndexCommand(IListDatabase& db) : ListCommand(db, 2) {}
 private:
    Result ExecuteImpl(const Command& command) override {
-    std::string key = command.args[0];
-    
-    long long index = std::stoll(command.args[1]);
-
-    return Result(false, db_.LIndex(key, index));
+    auto index = ParseInt(command.args[1]);
+    if (!index) { return Result(true, "(error) value is not an integer or out of range"); }
+    return Result(false, db_.LIndex(command.args[0], *index));
    }
 };
 
@@ -143,12 +148,11 @@ public:
   LSetCommand(IListDatabase& db) : ListCommand(db, 3) {}
 private:
   Result ExecuteImpl(const Command& command) override {
-    std::string key = command.args[0];
-
-    long long index = std::stoll(command.args[1]);
+    auto index = ParseInt(command.args[1]);
+    if (!index) { return Result(true, "(error) value is not an integer or out of range"); }
     std::string value = command.args[2];
 
-    bool f = db_.LSet(key, index, value);
+    bool f = db_.LSet(command.args[0], *index, value);
 
     if (!f) { return Result(true, "(error) ERR index out of range"); }
 

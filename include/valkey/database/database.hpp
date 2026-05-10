@@ -34,7 +34,7 @@ public:
     return string_store_.Set(k, v);
   }
   
-  std::string Get(const std::string& k) override {
+  std::optional<std::string> Get(const std::string& k) override {
     return string_store_.Get(k);
   }
 

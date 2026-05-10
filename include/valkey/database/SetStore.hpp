@@ -27,6 +27,7 @@ public:
     for (auto& v : members) {
       removed += set->erase(v);
     }
+    if (set->empty()) { storage_.db.erase(key); }
     return std::to_string(removed);
   }
 
@@ -107,15 +108,22 @@ public:
   }
 
   std::string SMove(const std::string& source, const std::string& destination, const std::string& member) override {
+    if (source == destination) {
+      SetValue* set = GetValue<SetValue>(source);
+      if (set == nullptr || set->find(member) == set->end()) { return "0"; }
+      return "1";
+    }
+
     SetValue* source_set = GetValue<SetValue>(source);
-    SetValue* destination_set = GetOrCreateSet(destination);
-
     if (source_set == nullptr) { return "0"; }
+    if (source_set->find(member) == source_set->end()) { return "0"; }
 
-    if (source_set->find(member) != source_set->end()) {
-      destination_set->insert(member);
-      source_set->erase(member);
-    } else return "0";
+    SetValue* destination_set = GetOrCreateSet(destination);
+    if (destination_set == nullptr) { return "0"; }
+
+    destination_set->insert(member);
+    source_set->erase(member);
+    if (source_set->empty()) { storage_.db.erase(source); }
 
     return "1";
   }

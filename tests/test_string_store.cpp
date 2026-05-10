@@ -12,8 +12,13 @@ TEST_F(StringStoreTest, SetAndGet) {
   EXPECT_EQ(store.Get("key"), "value");
 }
 
-TEST_F(StringStoreTest, GetNonExistentReturnsEmpty) {
-  EXPECT_EQ(store.Get("missing"), "");
+TEST_F(StringStoreTest, GetNonExistentReturnsNullopt) {
+  EXPECT_EQ(store.Get("missing"), std::nullopt);
+}
+
+TEST_F(StringStoreTest, GetEmptyStringReturnsEmptyOptional) {
+  store.Set("k", "");
+  EXPECT_EQ(store.Get("k"), std::optional<std::string>(""));
 }
 
 TEST_F(StringStoreTest, SetOverwritesExisting) {

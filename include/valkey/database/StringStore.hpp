@@ -8,12 +8,10 @@ class StringStore : public IStringDatabase {
 public:
   explicit StringStore(Storage& storage) : storage_(storage) {}
 
-  std::string Get(const std::string& key) override {
+  std::optional<std::string> Get(const std::string& key) override {
     std::string* value = GetValue<std::string>(key);
-
-    if (value == nullptr) { return ""; }
-
-    return *value; // так незя
+    if (value == nullptr) { return std::nullopt; }
+    return *value;
   }
 
   void Set(const std::string& key, const std::string& value) override {

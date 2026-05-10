@@ -6,6 +6,7 @@
 #include <variant>
 
 #include "valkey/commands/icommand.hpp"
+#include "valkey/core/parse.hpp"
 #include "valkey/database/interfaces.hpp"
 
 class GeoCommand: public ICommand {
@@ -40,10 +41,16 @@ protected:
     return std::nullopt;
   }
 
+  static std::string ToUpper(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) { c = std::toupper(static_cast<unsigned char>(c)); }
+    return out;
+  }
+
   // offset — сколько args пропустить перед FROMLONLAT (0 для GEOSEARCH, 1 для GEOSEARCHSTORE)
   std::variant<SearchParams, Result> ParseSearchArgs(const Command& command, size_t offset) {
-    if (command.args[1 + offset] != "FROMLONLAT") { return Result(true, "(error) syntax error"); }
-    if (command.args[4 + offset] != "BYRADIUS")   { return Result(true, "(error) syntax error"); }
+    if (ToUpper(command.args[1 + offset]) != "FROMLONLAT") { return Result(true, "(error) syntax error"); }
+    if (ToUpper(command.args[4 + offset]) != "BYRADIUS")   { return Result(true, "(error) syntax error"); }
 
     SearchParams p;
     try {
@@ -53,20 +60,19 @@ protected:
       auto   m   = ToMeters(r, command.args[6 + offset]);
       if (!m)    { return Result(true, "(error) unsupported unit"); }
       p.radius_m = *m;
-    } catch (const std::invalid_argument&) {
+    } catch (const std::exception&) {
       return Result(true, "(error) value is not a valid float");
     }
 
     for (size_t i = 7 + offset; i < command.args.size(); ++i) {
-      if      (command.args[i] == "ASC")  { p.desc = false; }
-      else if (command.args[i] == "DESC") { p.desc = true;  }
-      else if (command.args[i] == "COUNT") {
+      std::string kw = ToUpper(command.args[i]);
+      if      (kw == "ASC")  { p.desc = false; }
+      else if (kw == "DESC") { p.desc = true;  }
+      else if (kw == "COUNT") {
         if (i + 1 >= command.args.size()) { return Result(true, "(error) syntax error"); }
-        try {
-          p.count = std::stoul(command.args[++i]);
-        } catch (const std::invalid_argument&) {
-          return Result(true, "(error) value is not an integer");
-        }
+        auto n = ParseUInt(command.args[++i]);
+        if (!n) { return Result(true, "(error) value is not an integer or out of range"); }
+        p.count = static_cast<size_t>(*n);
       }
     }
     return p;
@@ -164,6 +170,15 @@ public:
   using DatabaseType = IGeoDatabase;
 
   GeoSearchStoreCommand(IGeoDatabase& db) : GeoCommand(db, 8) {}
+
+  Result Execute(const Command& command) override {
+    if (command.args.size() < 8) {
+      return Result(true, "(error) wrong number of arguments");
+    }
+    // For GEOSEARCHSTORE dest source ..., type-check source (args[1]), not dest (args[0])
+    if (auto err = CheckType(command.args[1])) { return *err; }
+    return ExecuteImpl(command);
+  }
 
 private:
   Result ExecuteImpl(const Command& command) override {

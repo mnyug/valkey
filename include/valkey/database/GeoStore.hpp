@@ -91,20 +91,24 @@ public:
   std::string GeoCopyMembers(const std::string& dest, const std::string& source,
                              const std::vector<std::string>& members) override {
     GeoValue* src = GetValue<GeoValue>(source);
-    storage_.db[dest].emplace<GeoValue>();
-    GeoValue* dst = std::get_if<GeoValue>(&storage_.db[dest]);
 
-    size_t copied = 0;
+    // Collect entries before touching dest — avoids clobbering dest when nothing to copy,
+    // and also prevents src pointer invalidation when dest == source.
+    std::vector<std::pair<std::string, GeoPoint>> to_copy;
     if (src != nullptr) {
       for (const auto& member : members) {
         auto it = src->find(member);
-        if (it != src->end()) {
-          (*dst)[member] = it->second;
-          ++copied;
-        }
+        if (it != src->end()) { to_copy.emplace_back(member, it->second); }
       }
     }
-    return std::to_string(copied);
+
+    if (to_copy.empty()) { return "0"; }
+
+    storage_.db[dest].emplace<GeoValue>();
+    GeoValue* dst = std::get_if<GeoValue>(&storage_.db[dest]);
+    for (auto& [member, point] : to_copy) { (*dst)[member] = point; }
+
+    return std::to_string(to_copy.size());
   }
 
 private:

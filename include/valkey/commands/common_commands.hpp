@@ -3,6 +3,7 @@
 #include <cstddef>
 
 #include "valkey/commands/icommand.hpp"
+#include "valkey/core/parse.hpp"
 #include "valkey/database/interfaces.hpp"
 
 class CommonCommand : public ICommand {
@@ -34,13 +35,9 @@ public:
 
 private:
   Result ExecuteImpl(const Command& command) override {
-    long long seconds;
-    try {
-      seconds = std::stoll(command.args[1]);
-    } catch (const std::invalid_argument&) {
-      return Result(true, "(error) value is not an integer");
-    }
-    return Result(false, db_.Expire(command.args[0], seconds) ? "1" : "0");
+    auto seconds = ParseInt(command.args[1]);
+    if (!seconds) { return Result(true, "(error) value is not an integer or out of range"); }
+    return Result(false, db_.Expire(command.args[0], *seconds) ? "1" : "0");
   }
 };
 
@@ -64,7 +61,8 @@ public:
 
 private:
   Result ExecuteImpl(const Command& command) override {
-    const std::string& sub   = command.args[0];
+    std::string sub = command.args[0];
+    for (char& c : sub) { c = std::toupper(static_cast<unsigned char>(c)); }
     const std::string& param = command.args[1];
 
     if (sub == "GET") {
@@ -75,15 +73,15 @@ private:
 
     if (sub == "SET") {
       if (command.args.size() < 3) { return Result(true, "(error) wrong number of arguments"); }
-      try {
-        db_.ConfigSet(param, command.args[2]);
-      } catch (const std::invalid_argument&) {
-        return Result(true, "(error) value is not an integer");
+      if (param == "maxmemory") {
+        auto n = ParseUInt(command.args[2]);
+        if (!n) { return Result(true, "(error) value is not an integer or out of range"); }
       }
+      db_.ConfigSet(param, command.args[2]);
       return Result(false, "OK");
     }
 
-    return Result(true, "(error) unknown subcommand '" + sub + "'");
+    return Result(true, "(error) unknown subcommand '" + command.args[0] + "'");
   }
 };
 
@@ -95,9 +93,12 @@ public:
 
 private:
   Result ExecuteImpl(const Command& command) override {
-    if (command.args[0] != "USAGE") {
+    std::string sub = command.args[0];
+    for (char& c : sub) { c = std::toupper(static_cast<unsigned char>(c)); }
+    if (sub != "USAGE") {
       return Result(true, "(error) unknown subcommand '" + command.args[0] + "'");
     }
+    if (db_.Type(command.args[1]) == "none") { return Result(false, "nil"); }
     return Result(false, std::to_string(db_.MemoryUsage(command.args[1])));
   }
 };

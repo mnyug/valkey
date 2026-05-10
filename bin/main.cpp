@@ -42,7 +42,15 @@ int main(int argc, char* argv[]) {
     Command cmd = lexer.ParseLine(line);
     if (cmd.com.empty()) { continue; }
     if (cmd.com == "EXIT") { break; }
-    Result result = registry.DetectCommand(cmd);
+    Result result = [&]() -> Result {
+      try {
+        return registry.DetectCommand(cmd);
+      } catch (const std::exception& e) {
+        return Result(true, std::string("(error) internal error: ") + e.what());
+      } catch (...) {
+        return Result(true, "(error) internal error");
+      }
+    }();
     if (result.is_error_) {
       std::cerr << result.message_ << "\n";
     } else {

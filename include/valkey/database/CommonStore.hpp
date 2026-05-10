@@ -9,14 +9,17 @@ public:
 
   void FlushDb() override {
     storage_.db.clear();
+    storage_.expires.clear();
   }
 
   size_t DbSize() override {
+    storage_.PurgeAllExpired();
     return storage_.db.size();
   }
 
   bool ExceedsLimit() override {
     if (storage_.memory_limit == 0) { return false; }
+    storage_.PurgeAllExpired();
     size_t used = 0;
     for (const auto& [key, _] : storage_.db) {
       used += MemoryUsage(key);
@@ -32,17 +35,23 @@ public:
   }
 
   long long Ttl(const std::string& key) override {
+    storage_.PurgeIfExpired(key);
     if (storage_.db.count(key) == 0) { return -2; }
     auto it = storage_.expires.find(key);
     if (it == storage_.expires.end()) { return -1; }
     auto remaining = std::chrono::duration_cast<std::chrono::seconds>(
                        it->second - std::chrono::steady_clock::now()).count();
-    return remaining > 0 ? remaining : -2;
+    if (remaining <= 0) {
+      storage_.db.erase(key);
+      storage_.expires.erase(it);
+      return -2;
+    }
+    return remaining;
   }
 
   void ConfigSet(const std::string& param, const std::string& value) override {
     if (param == "maxmemory") {
-      storage_.memory_limit = std::stoull(value);
+      storage_.memory_limit = std::stoull(value); // throws std::invalid_argument / std::out_of_range
     }
   }
 
@@ -54,6 +63,7 @@ public:
   }
 
   size_t MemoryUsage(const std::string& key) override {
+    storage_.PurgeIfExpired(key);
     auto it = storage_.db.find(key);
     if (it == storage_.db.end()) { return 0; }
 
@@ -90,6 +100,7 @@ public:
   }
 
   std::vector<std::string> Keys(const std::string& pattern) override {
+    storage_.PurgeAllExpired();
     std::vector<std::string> result;
     for (const auto& [key, _] : storage_.db) {
       if (GlobMatch(pattern, key)) {
@@ -102,6 +113,7 @@ public:
   size_t Exists(const std::vector<std::string>& keys) override {
     size_t count = 0;
     for (const auto& key : keys) {
+      storage_.PurgeIfExpired(key);
       count += storage_.db.count(key);
     }
     return count;
@@ -111,11 +123,13 @@ public:
     size_t deleted = 0;
     for (const auto& key : keys) {
       deleted += storage_.db.erase(key);
+      storage_.expires.erase(key);
     }
     return deleted;
   }
 
   std::string Type(const std::string& key) override {
+    storage_.PurgeIfExpired(key);
     auto it = storage_.db.find(key);
     if (it == storage_.db.end()) { return "none"; }
 

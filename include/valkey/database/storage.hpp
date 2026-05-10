@@ -19,4 +19,16 @@ struct Storage {
       expires.erase(it);
     }
   }
+
+  void PurgeAllExpired() {
+    auto now = std::chrono::steady_clock::now();
+    for (auto it = expires.begin(); it != expires.end(); ) {
+      if (now >= it->second) {
+        db.erase(it->first);
+        it = expires.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
 };

@@ -1,154 +1,167 @@
-# Лабораторная работа 10
+# valkey
 
-萝卜，萝卜
+A Redis/Valkey-compatible in-memory key-value store implemented in C++20.
 
-## Задача
-
-Вам предстоит разработать простую локальную key-value in-memory базу данных, встраиваемую в память вашего процесса. Взаимодействие с БД должно осуществляться с помощью текстовых команд, синтаксис которых является подмножеством команд [valkey.io](https://valkey.io/).
-
-Программа читает команды из стандартного ввода (одна команда на строку), выполняет их и выводит результат в стандартный вывод. Формат вывода должен соответствовать описанию каждой команды.
-
-## Поддерживаемые типы данных и команды
-
-### String
-
-Строки — базовый тип. Каждый ключ хранит одно строковое значение.
-
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `SET` | `SET key value` | Установить значение ключа |
-| `GET` | `GET key` | Получить значение ключа |
-| `STRLEN` | `STRLEN key` | Вернуть длину строкового значения |
-| `APPEND` | `APPEND key value` | Добавить строку к существующему значению |
-| `EXPIRE` | `EXPIRE key seconds` | Установить TTL ключа в секундах |
-| `TTL` | `TTL key` | Вернуть оставшееся время жизни ключа в секундах |
-
-Документация: [valkey.io/commands/#string](https://valkey.io/commands/?group=string)
+Supports String, List, Set, and Geospatial data types with a subset of the [Valkey command set](https://valkey.io/commands/). Reads commands from stdin line by line, writes results to stdout — works as a REPL or can be driven via pipes.
 
 ---
 
-### List
+## Features
 
-Список — упорядоченная последовательность строк. Элементы можно добавлять и извлекать с обоих концов.
-
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `LPUSH` | `LPUSH key value [value ...]` | Добавить элементы в начало списка |
-| `RPUSH` | `RPUSH key value [value ...]` | Добавить элементы в конец списка |
-| `LPOP` | `LPOP key [count]` | Извлечь и вернуть элементы из начала списка |
-| `RPOP` | `RPOP key [count]` | Извлечь и вернуть элементы из конца списка |
-| `LLEN` | `LLEN key` | Вернуть длину списка |
-| `LRANGE` | `LRANGE key start stop` | Вернуть подсписок по индексам (поддерживаются отрицательные индексы) |
-| `LINDEX` | `LINDEX key index` | Вернуть элемент по индексу |
-| `LSET` | `LSET key index value` | Установить значение элемента по индексу |
-| `LINSERT` | `LINSERT key BEFORE\|AFTER pivot value` | Вставить элемент до или после опорного значения |
-
-Документация: [valkey.io/commands/#list](https://valkey.io/commands/?group=list)
+- **4 data types:** String, List, Set, Geo
+- **35+ commands** with Redis-compatible output format
+- **TTL / lazy expiration** via `EXPIRE` + `TTL`, keys are purged on access
+- **Memory limit** via `--maxmemory` CLI flag or `CONFIG SET maxmemory` at runtime (supports `b/kb/mb/gb` suffixes)
+- **OOM protection** — write commands return an error when the memory limit is exceeded
+- **Geo radius search** with Haversine distance, unit conversion (m/km/mi/ft), sorting and count limiting
+- **Type safety** — operations on wrong key types return `(error) wrongtype`
+- **Full test suite** via GoogleTest covering all store types
 
 ---
 
-### Set
-
-Множество — неупорядоченная коллекция уникальных строк.
-
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `SADD` | `SADD key member [member ...]` | Добавить элементы в множество |
-| `SREM` | `SREM key member [member ...]` | Удалить элементы из множества |
-| `SISMEMBER` | `SISMEMBER key member` | Проверить принадлежность элемента множеству |
-| `SMEMBERS` | `SMEMBERS key` | Вернуть все элементы множества |
-| `SCARD` | `SCARD key` | Вернуть количество элементов |
-| `SUNION` | `SUNION key [key ...]` | Объединение нескольких множеств |
-| `SINTER` | `SINTER key [key ...]` | Пересечение нескольких множеств |
-| `SDIFF` | `SDIFF key [key ...]` | Разность множеств (элементы первого, отсутствующие в остальных) |
-| `SMOVE` | `SMOVE source destination member` | Переместить элемент из одного множества в другое |
-
-Документация: [valkey.io/commands/#set](https://valkey.io/commands/?group=set)
-
----
-
-### Geospatial index
-
-Геопространственный индекс — хранит координаты точек (долгота, широта) и позволяет выполнять запросы по расстоянию.
-
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `GEOADD` | `GEOADD key longitude latitude member [longitude latitude member ...]` | Добавить точки с координатами |
-| `GEOPOS` | `GEOPOS key member [member ...]` | Получить координаты точек |
-| `GEODIST` | `GEODIST key member1 member2 [unit]` | Вычислить расстояние между двумя точками. Единицы: `m`, `km`, `mi`, `ft` |
-| `GEOSEARCH` | `GEOSEARCH key FROMLONLAT lon lat BYRADIUS radius unit [ASC\|DESC] [COUNT count]` | Найти точки в заданном радиусе от координаты |
-| `GEOSEARCHSTORE` | `GEOSEARCHSTORE dest source FROMLONLAT lon lat BYRADIUS radius unit [ASC\|DESC] [COUNT count]` | То же, но сохранить результат в новый ключ |
-
-> Для вычисления расстояния используйте формулу [Хаверсина](https://en.wikipedia.org/wiki/Haversine_formula). Радиус Земли принять равным 6372.8 км.
-
-Документация: [valkey.io/commands/#geo](https://valkey.io/commands/?group=geo)
-
----
-
-### Общие команды
-
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `TYPE` | `TYPE key` | Вернуть тип значения: `string`, `list`, `set`, `zset`, `hash`, `none` |
-| `DEL` | `DEL key [key ...]` | Удалить ключи любого типа |
-| `EXISTS` | `EXISTS key [key ...]` | Проверить существование ключей любого типа |
-| `KEYS` | `KEYS pattern` | Перечислить ключи по паттерну |
-| `FLUSHDB` | `FLUSHDB` | Удалить все ключи |
-| `CONFIG SET` | `CONFIG SET maxmemory <bytes>` | Установить лимит памяти в байтах (0 — без лимита) |
-| `CONFIG GET` | `CONFIG GET maxmemory` | Получить текущий лимит памяти |
-| `DBSIZE` | `DBSIZE` | Вернуть количество ключей в хранилище |
-| `MEMORY USAGE` | `MEMORY USAGE key` | Вернуть оценку потребляемой ключом памяти в байтах |
-
----
-
-## Требования к реализации
-
-- Должна быть разработана библиотека и набор тестов к ней.
-- Отдельный исполняемый файл для интерактивного режима. Команды читаются из `stdin`, результаты выводятся в `stdout`.
-- Неизвестная команда или неверное число аргументов — вывести сообщение об ошибке в `stderr` и продолжить работу.
-- Ключи **чувствительны к регистру**, названия команд — **нет** (`SET` и `set` эквивалентны).
-- Команда `EXIT` или конец ввода завершают программу.
-
-### Ограничение памяти
-
-Исполняемый файл принимает необязательный аргумент командной строки:
+## Architecture
 
 ```
-./valkey [--maxmemory <bytes>]
+bin/
+  main.cpp                  entry point: CLI args, REPL loop, error handling
+
+include/valkey/
+  core/
+    command.hpp             Command struct { com, args }
+    result.hpp              Result type { is_error, message }
+    lexer.hpp               tokenizer — splits input line, uppercases command name
+    parse.hpp               helpers: ParseInt, ParseUInt, ParseDouble
+
+  database/
+    storage.hpp             Storage: shared hashmap + TTL expiry map
+    value.hpp               Value = variant<StringValue, ListValue, SetValue, GeoValue>
+    interfaces.hpp          5 pure-virtual interfaces: IStringDatabase, IListDatabase,
+                            ISetDatabase, IGeoDatabase, ICommonDatabase
+    database.hpp            DataBase: implements all 5 interfaces, delegates to stores
+    StringStore.hpp         GET, SET, STRLEN, APPEND
+    ListStore.hpp           LPUSH/RPUSH, LPOP/RPOP, LLEN, LRANGE, LINDEX, LSET, LINSERT
+    SetStore.hpp            SADD, SREM, SISMEMBER, SMEMBERS, SCARD, SUNION, SINTER, SDIFF, SMOVE
+    GeoStore.hpp            GEOADD, GEOPOS, GEODIST, GEOSEARCH, GEOSEARCHSTORE
+    CommonStore.hpp         TYPE, DEL, EXISTS, KEYS, FLUSHDB, DBSIZE, MEMORY, CONFIG, EXPIRE, TTL
+
+  commands/
+    icommand.hpp            ICommand interface: Execute(Command) -> Result
+    string_commands.hpp     command classes for String type
+    list_commands.hpp       command classes for List type
+    set_commands.hpp        command classes for Set type
+    geo_commands.hpp        command classes for Geo type (base class + specializations)
+    common_commands.hpp     command classes for cross-type operations
+    command_registry.hpp    CommandRegistry: maps command name -> ICommand instance
+                            uses template registration to statically bind command to its store type
+
+tests/
+  test_string_store.cpp
+  test_list_store.cpp
+  test_set_store.cpp
+  test_geo_store.cpp
+  test_common_store.cpp
 ```
 
-Поддерживаются суффиксы: `b`, `kb`, `mb`, `gb` (например, `--maxmemory 64mb`). По умолчанию лимит не установлен.
+### Key design decisions
 
-Лимит также можно изменить во время работы командой `CONFIG SET maxmemory`.
+**Interface segregation.** Each data type has its own pure-virtual interface. `DataBase` implements all five and delegates to dedicated store classes that share a single `Storage` instance. This keeps each store focused and independently testable.
 
-Оценка потребляемой памяти должна учитывать размер ключа, значения и служебных структур. Точность оценки не принципиальна, но она должна расти при добавлении данных и уменьшаться при удалении.
+**Command pattern.** Every command is a class inheriting from `ICommand`. Type-specific base classes (e.g. `GeoCommand`) handle common argument validation and type checking before dispatching to `ExecuteImpl`. `CommandRegistry` registers commands at startup using a template helper that casts `DataBase` to the required interface — no runtime downcasting needed later.
 
-Когда суммарный объём данных достигает лимита, любая команда, увеличивающая объём хранилища, должна вернуть ошибку:
+**Shared storage, isolated logic.** All stores operate on the same `Storage` struct (a single `unordered_map<string, Value>` and an expiry map). Stores don't know about each other — cross-type operations like `DEL`, `TYPE`, `EXISTS` live in `CommonStore`.
+
+**Lazy TTL expiration.** `Storage::PurgeIfExpired` is called on every key access. `PurgeAllExpired` is available for bulk cleanup (e.g. on `KEYS`).
+
+---
+
+## Build
+
+Requirements: CMake 3.20+, C++20 compiler (GCC 12+ or Clang 14+)
+
+```bash
+cmake -S . -B build
+cmake --build build
+```
+
+Run tests:
+
+```bash
+cd build && ctest --output-on-failure
+```
+
+---
+
+## Usage
+
+```bash
+./build/labwork10 [--maxmemory <value>]
+```
+
+Examples:
+
+```bash
+./build/labwork10
+./build/labwork10 --maxmemory 64mb
+./build/labwork10 --maxmemory 512kb
+```
+
+Input is read from stdin. Each line is one command. Output goes to stdout, errors to stderr. Send `EXIT` or EOF to quit.
 
 ```
-(error) OOM command not allowed when used memory > 'maxmemory'
+> SET city Moscow
+OK
+> GET city
+Moscow
+> EXPIRE city 10
+1
+> TTL city
+10
+> LPUSH queue task1 task2 task3
+3
+> LRANGE queue 0 -1
+task3
+task2
+task1
+> GEOADD locations 37.6173 55.7558 Moscow 30.3141 59.9386 Petersburg
+2
+> GEODIST locations Moscow Petersburg km
+634.894...
+> GEOSEARCH locations FROMLONLAT 37.6 55.7 BYRADIUS 100 km ASC
+Moscow
 ```
 
-Документация: [valkey.io/topics/memory-optimization](https://valkey.io/topics/memory-optimization/)
+---
 
-## Оценивание
+## Implemented commands
 
-Оцениваться будут все состовляющие работы:
-1. Корректная поддержка всех функциональных требований
-2. Архитектура решения: разделение ответственности, расширяемость, отсутствие дублирования
-3. Покрытие библиотеки тестами
+| Type    | Commands |
+|---------|----------|
+| String  | `GET` `SET` `STRLEN` `APPEND` |
+| List    | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` `LINDEX` `LSET` `LINSERT` |
+| Set     | `SADD` `SREM` `SISMEMBER` `SMEMBERS` `SCARD` `SUNION` `SINTER` `SDIFF` `SMOVE` |
+| Geo     | `GEOADD` `GEOPOS` `GEODIST` `GEOSEARCH` `GEOSEARCHSTORE` |
+| Common  | `TYPE` `DEL` `EXISTS` `KEYS` `FLUSHDB` `DBSIZE` `EXPIRE` `TTL` `MEMORY USAGE` `CONFIG GET/SET` |
 
-## Теормин
+---
 
-1. std::tuple
-2. Overload Pattern
-3. std::visit + std::variant
-4. Метафункции в стандратной библиотеке
-5. SFINAE
-6. Concepts
+## What's missing / roadmap
 
-## Deadline
+**Commands not yet implemented:**
 
-До 21.05.26 23:59 коэффициент 1.0, после 0.75
+- String: `INCR`, `INCRBY`, `DECR`, `DECRBY`, `MGET`, `MSET`, `SETNX`, `GETDEL`, `GETSET`
+- List: `LPUSHX`, `RPUSHX`, `LMOVE`, `LPOS`, `LREM`
+- Set: `SMISMEMBER`, `SRANDMEMBER`, `SPOP`
+- Sorted set type (`ZADD`, `ZRANGE`, `ZRANK`, `ZSCORE`, `ZREM`, ...)
+- Hash type (`HSET`, `HGET`, `HMSET`, `HGETALL`, `HDEL`, ...)
 
+**Features not implemented:**
 
+- Network layer — currently stdin/stdout only, no TCP/RESP protocol
+- Persistence — no RDB snapshots or AOF logging, all data is lost on exit
+- Pub/Sub (`SUBSCRIBE`, `PUBLISH`, `UNSUBSCRIBE`)
+- Transactions (`MULTI`, `EXEC`, `DISCARD`, `WATCH`)
+- Authentication (`AUTH`, `ACL`)
+- Replication and clustering
+- Lua scripting (`EVAL`)
+- `OBJECT ENCODING` — all types use a single in-memory representation, no adaptive encoding
+- Pattern matching in `KEYS` is basic — does not fully replicate Redis glob semantics

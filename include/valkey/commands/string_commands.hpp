@@ -47,9 +47,8 @@ public:
   GetCommand(IStringDatabase& db): StringCommand(db, 1) {}
 private:
   Result ExecuteImpl(const Command& command) override {
-    std::string key = command.args[0];
-
-    return Result(false, db_.Get(key));
+    auto val = db_.Get(command.args[0]);
+    return Result(false, val.value_or("nil"));
   }
 };
 
